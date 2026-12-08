@@ -1,0 +1,54 @@
+name: Build and publish Hamburg Railway Window
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '21 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: read
+concurrency:
+  group: hamburg-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate source
+        run: |
+          python -m py_compile scripts/update_schedule.py
+          python -c "from pathlib import Path; s=Path('index.html').read_text(); Path('/tmp/railway.js').write_text(s.split('<script>',1)[1].split('</script>',1)[0])"
+          node --check /tmp/railway.js
+      - name: Download and validate scheduled rail calls
+        run: |
+          python scripts/update_schedule.py
+          python -c "import json; d=json.load(open('schedule.json')); assert len(d['trains'])>100; assert len(d['days'])>1; print('Schedule validated')"
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp index.html schedule.json site/
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
