@@ -33,9 +33,15 @@ jobs:
           python -c "import json; d=json.load(open('schedule.json')); assert len(d['trains'])>100; assert len(d['days'])>1; print('Schedule validated')"
       - name: Assemble site
         run: |
-          mkdir -p site
+          mkdir -p site/vendor
+          npm pack three@0.160.1 --silent
+          tar -xzf three-0.160.1.tgz -C site/vendor --strip-components=2 package/build/three.module.js
           cp index.html schedule.json site/
           touch site/.nojekyll
+      - name: Validate bundled renderer
+        run: |
+          test -s site/vendor/three.module.js
+          node --input-type=module --check < site/vendor/three.module.js
       - uses: actions/configure-pages@v5
         with:
           enablement: true
