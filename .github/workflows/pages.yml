@@ -42,6 +42,41 @@ jobs:
         run: |
           test -s site/vendor/three.module.js
           node --input-type=module --check < site/vendor/three.module.js
+      - name: Browser smoke test
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          npm install --no-save playwright@1.52.0
+          npx playwright install chromium
+          python -m http.server 8765 --directory site >/tmp/railway-http.log 2>&1 &
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try {
+            const page = await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+            const errors=[];
+            page.on('pageerror', e=>errors.push(String(e)));
+            await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
+            await page.waitForFunction(()=>window.__railwayReady===true,{},{timeout:90000});
+            await page.locator('#perf').click();
+            await page.locator('#demo').click();
+            await page.waitForFunction(()=>window.__railwayStats?.trains>0,{},{timeout:90000});
+            const stats=await page.evaluate(()=>window.__railwayStats);
+            console.log('Hall preview:',stats);
+            if(stats.models<17) throw Error('Vehicle library incomplete');
+            await page.screenshot({path:'/tmp/hamburg-hall.png',timeout:90000});
+            await page.locator('#tunnel').click();
+            await page.waitForFunction(()=>window.__railwayStats?.scene==='tunnel',{},{timeout:90000});
+            await page.screenshot({path:'/tmp/hamburg-tunnel.png',timeout:90000});
+            if(errors.length) throw Error(errors.join('\n'));
+            console.log('WebGL scene, train preview and tunnel rendered successfully');
+          } finally {await browser.close()}
+          JS
+      - name: Upload visual test screenshots
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hamburg-visual-check
+          path: /tmp/hamburg-*.png
       - uses: actions/configure-pages@v5
         with:
           enablement: true
