@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
             await page.waitForFunction(()=>window.__railwayStats?.trains>0,{},{timeout:90000});
             const stats=await page.evaluate(()=>window.__railwayStats);
             console.log('Hall preview:',stats);
-            if(stats.models<17) throw Error('Vehicle library incomplete');
+            if(stats.models<18) throw Error('Vehicle library incomplete');
             await page.screenshot({path:'/tmp/hamburg-hall.png',timeout:90000});
             await page.locator('#tunnel').click();
             await page.waitForFunction(()=>window.__railwayStats?.scene==='tunnel',{},{timeout:90000});
@@ -85,7 +85,7 @@ jobs:
           path: site
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
